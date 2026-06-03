@@ -1,4 +1,4 @@
-# Generic Reusable PowerShell Console TUI Library
+﻿# Generic Reusable PowerShell Console TUI Library
 # Author: Antigravity
 
 $ESC = [char]27
@@ -917,3 +917,4 @@ function Show-ListSelectionDialog {
 
 # Export functions
 Export-ModuleMember -Function Get-ANSIColor, Set-Cursor, Write-At, Initialize-Console, Restore-Console, Draw-Borders, Draw-Menu, Draw-Status, Update-LayoutDimensions, Get-VisibleNodes, Draw-TreeView, Format-Bytes, Format-DateString, Draw-TableHeader, Draw-TableRows, Get-DetailPropertyLine, Wrap-Text, Draw-Details, Show-InputBox, Show-CheckListDialog, Show-ListSelectionDialog
+

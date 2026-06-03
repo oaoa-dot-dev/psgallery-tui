@@ -1,9 +1,10 @@
-﻿# PowerShell TUI Resource Monitor Main Driver
+# PowerShell TUI Resource Monitor Main Driver
 # Run this script to start the Resource Monitor console interface.
 # Author: Antigravity
 
 $scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
 Import-Module (Join-Path $scriptPath "TuiLibrary.psm1") -Force -DisableNameChecking
+. (Join-Path $scriptPath "AboutDialog.ps1")
 
 # --- PERFORMANCE DATA COLLECTOR ENGINE ---
 $global:perfRunspace = $null

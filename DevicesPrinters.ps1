@@ -4,6 +4,7 @@
 
 $scriptPath = Split-Path -Parent $MyInvocation.MyCommand.Path
 Import-Module (Join-Path $scriptPath "TuiLibrary.psm1") -Force -DisableNameChecking
+. (Join-Path $scriptPath "AboutDialog.ps1")
 
 # --- PROMPT USER PROFILE SELECTION ---
 function Select-UserProfile($width, $height) {

@@ -1,4 +1,4 @@
-﻿# Bundle-App.ps1
+# Bundle-App.ps1
 # Automates bundling TuiLibrary.psm1 and driver scripts into standalone files for PowerShell Gallery.
 
 param(
@@ -70,10 +70,18 @@ if ([string]::IsNullOrEmpty($ToolName) -or $ToolName -eq "All") {
 # Shared UI Library content
 $uiContent = Get-Content (Join-Path $scriptPath "TuiLibrary.psm1") -Encoding utf8
 
-# Remove Export-ModuleMember line from the TUI library content if it is the last line
-if ($uiContent[-1] -like "*Export-ModuleMember*") {
-    $uiContent = $uiContent[0..($uiContent.Count - 2)]
+# Remove Export-ModuleMember lines from the TUI library content
+$filteredUiContent = [System.Collections.ArrayList]::new()
+foreach ($line in $uiContent) {
+    if ($line -like "*Export-ModuleMember*") {
+        continue
+    }
+    $filteredUiContent.Add($line) | Out-Null
 }
+$uiContent = $filteredUiContent
+
+# About Dialog content
+$aboutContent = Get-Content (Join-Path $scriptPath "AboutDialog.ps1") -Encoding utf8
 
 foreach ($target in $targets) {
     $config = $toolConfigs[$target]
@@ -103,11 +111,11 @@ foreach ($target in $targets) {
     
     $driverContent = Get-Content $driverFile -Encoding utf8
     
-    # Remove the Import-Module lines referring to the external UI libraries
+    # Remove the Import-Module lines and dot-sourcing of AboutDialog
     $filteredDriver = [System.Collections.ArrayList]::new()
     foreach ($line in $driverContent) {
-        if ($line -like "*Import-Module*TuiLibrary.psm1*" -or $line -like "*Import-Module*EventViewerUI.psm1*") {
-            # Skip importing the external module since we are bundling it
+        if ($line -like "*Import-Module*TuiLibrary.psm1*" -or $line -like "*Import-Module*EventViewerUI.psm1*" -or $line -like "*AboutDialog.ps1*") {
+            # Skip importing/dot-sourcing since we are bundling them
             continue
         }
         $filteredDriver.Add($line) | Out-Null
@@ -151,6 +159,11 @@ foreach ($target in $targets) {
     $finalContent.Add("") | Out-Null
     $finalContent.Add("# --- TUI LAYOUT ENGINE MODULE FUNCTIONS ---") | Out-Null
     foreach ($line in $uiContent) {
+        $finalContent.Add($line) | Out-Null
+    }
+    $finalContent.Add("") | Out-Null
+    $finalContent.Add("# --- ABOUT / DISCLAIMER DIALOG ---") | Out-Null
+    foreach ($line in $aboutContent) {
         $finalContent.Add($line) | Out-Null
     }
     $finalContent.Add("") | Out-Null
