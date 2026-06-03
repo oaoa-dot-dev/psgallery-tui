@@ -1,0 +1,16 @@
+# PowerShell TUI Toolkit Ignore List
+
+# Ignore compiled TUI scripts and temporary version tracking
+*TUI.ps1
+*TUI.version.txt
+
+# Local configuration environment
+.env
+
+# Windows/OS files
+Thumbs.db
+.DS_Store
+
+# Temporary files
+*.tmp
+*.log
