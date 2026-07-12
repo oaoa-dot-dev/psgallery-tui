@@ -45,6 +45,12 @@ $toolConfigs = [ordered]@{
         Description = "A console TUI application for Windows Services Manager."
         Synopsis    = "Provides a text user interface (TUI) inside the PowerShell console to monitor and manage Windows services."
     }
+    "ExchangeMgmtTUI" = @{
+        Driver      = "ExchangeMgmt.ps1"
+        GUID        = "1c7d8123-5e9a-4712-ba2c-d5236f0ea3e2"
+        Description = "A console TUI application for Exchange Online Management."
+        Synopsis    = "Provides a text user interface (TUI) inside the PowerShell console to manage Exchange Online mailboxes and users."
+    }
     "MSInfo32TUI" = @{
         Driver      = "MSInfo32.ps1"
         GUID        = "2e7a1b5d-ef3a-4db5-9e6b-0cf231ab42a3"
@@ -111,13 +117,49 @@ foreach ($target in $targets) {
     
     $driverContent = Get-Content $driverFile -Encoding utf8
     
-    # Remove the Import-Module lines and dot-sourcing of AboutDialog
+    # Remove the Import-Module lines, dot-sourcing of AboutDialog, and extract param() block
     $filteredDriver = [System.Collections.ArrayList]::new()
+    $paramBlock = $null
+    $inParam = $false
+    $paramText = [System.Collections.ArrayList]::new()
+    $hasExtractedParam = $false
+    $seenCode = $false
+    
     foreach ($line in $driverContent) {
         if ($line -like "*Import-Module*TuiLibrary.psm1*" -or $line -like "*Import-Module*EventViewerUI.psm1*" -or $line -like "*AboutDialog.ps1*") {
             # Skip importing/dot-sourcing since we are bundling them
             continue
         }
+        
+        $trimmed = $line.Trim()
+        
+        # Check for start of param block
+        if (-not $hasExtractedParam -and -not $seenCode -and $trimmed.StartsWith("param(")) {
+            if ($trimmed.Contains(")")) {
+                $paramText.Add($line) | Out-Null
+                $paramBlock = $paramText -join "`r`n"
+                $hasExtractedParam = $true
+            } else {
+                $inParam = $true
+                $paramText.Add($line) | Out-Null
+            }
+            continue
+        }
+        
+        if ($inParam) {
+            $paramText.Add($line) | Out-Null
+            if ($trimmed -eq ")") {
+                $inParam = $false
+                $paramBlock = $paramText -join "`r`n"
+                $hasExtractedParam = $true
+            }
+            continue
+        }
+        
+        if ($trimmed -ne "" -and -not $trimmed.StartsWith("#")) {
+            $seenCode = $true
+        }
+        
         $filteredDriver.Add($line) | Out-Null
     }
     
@@ -131,7 +173,7 @@ foreach ($target in $targets) {
     .COPYRIGHT
     .TAGS Big TUI Tools PowerShellToolkit
     .LICENSEURI
-    .PROJECTURI https://oaoa.dev/tools
+    .PROJECTURI https://github.com/oaoa-dot-dev/psgallery-tui
     .ICONURI
     .EXTERNALMODULEDEPENDENCIES
     .REQUIREDMODULES
@@ -156,6 +198,10 @@ foreach ($target in $targets) {
     # Combine them
     $finalContent = [System.Collections.ArrayList]::new()
     $finalContent.Add($metadata) | Out-Null
+    if ($null -ne $paramBlock) {
+        $finalContent.Add("") | Out-Null
+        $finalContent.Add($paramBlock) | Out-Null
+    }
     $finalContent.Add("") | Out-Null
     $finalContent.Add("# --- TUI LAYOUT ENGINE MODULE FUNCTIONS ---") | Out-Null
     foreach ($line in $uiContent) {

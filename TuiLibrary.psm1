@@ -1,4 +1,4 @@
-﻿# Generic Reusable PowerShell Console TUI Library
+# Generic Reusable PowerShell Console TUI Library
 # Author: Antigravity
 
 $ESC = [char]27
@@ -413,7 +413,13 @@ function Draw-TableRows {
         } else {
             # Empty row
             Set-Cursor $StartX $y
-            [Console]::Write(" " * $Width)
+            if ($i -eq 0 -and ($null -eq $Items -or $Items.Count -eq 0)) {
+                $msg = "  (No items returned)"
+                $paddedMsg = $msg.PadRight($Width).Substring(0, $Width)
+                [Console]::Write("$(Get-ANSIColor 'Gray')$paddedMsg$reset")
+            } else {
+                [Console]::Write(" " * $Width)
+            }
         }
     }
 }
@@ -843,7 +849,10 @@ function Show-ListSelectionDialog {
         [int]$Width,
         [int]$Height
     )
-    $boxW = 50
+    $boxW = $Prompt.Length + 6
+    if ($Title.Length + 6 -gt $boxW) { $boxW = $Title.Length + 6 }
+    if ($boxW -lt 50) { $boxW = 50 }
+    if ($boxW -gt ($Width - 4)) { $boxW = $Width - 4 }
     $boxH = 6 + $Items.Count
     if ($boxH -lt 8) { $boxH = 8 }
     $boxX = [int]((($Width - $boxW) / 2))
@@ -915,6 +924,150 @@ function Show-ListSelectionDialog {
     }
 }
 
+# --- SEARCHABLE SINGLE ITEM SELECTION DIALOG ---
+function Show-SearchableListDialog {
+    param(
+        [string]$Prompt,
+        [string]$Title,
+        [System.Collections.ArrayList]$Items, # Array of strings or PSCustomObjects with a Label property
+        [int]$Width,
+        [int]$Height
+    )
+    
+    $filterText = ""
+    $selectedIndex = 0
+    $scrollOffset = 0
+    
+    $boxW = 60
+    if ($Title.Length + 6 -gt $boxW) { $boxW = $Title.Length + 6 }
+    if ($boxW -gt ($Width - 4)) { $boxW = $Width - 4 }
+    $boxH = 15
+    if ($boxH -gt ($Height - 4)) { $boxH = $Height - 4 }
+    
+    $boxX = [int](($Width - $boxW) / 2)
+    $boxY = [int](($Height - $boxH) / 2)
+    if ($boxX -lt 0) { $boxX = 0 }
+    if ($boxY -lt 1) { $boxY = 1 }
+    
+    $viewportHeight = $boxH - 7
+    $reset = Get-ANSIColor 'Reset'
+    
+    # Show cursor for filter typing
+    [Console]::Write("$ESC[?25h")
+    [Console]::CursorVisible = $true
+    
+    while ($true) {
+        # Filter matching items
+        $filtered = [System.Collections.ArrayList]::new()
+        foreach ($item in $Items) {
+            $itemLabel = if ($item -is [PSCustomObject] -or $item -is [hashtable]) { $item.Label } else { $item.ToString() }
+            if ([string]::IsNullOrEmpty($filterText) -or 
+                ($itemLabel -and $itemLabel.IndexOf($filterText, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+                $filtered.Add($item) | Out-Null
+            }
+        }
+        
+        # Bounds check
+        if ($selectedIndex -ge $filtered.Count) { $selectedIndex = [Math]::Max(0, $filtered.Count - 1) }
+        if ($selectedIndex -lt $scrollOffset) { $scrollOffset = $selectedIndex }
+        if ($selectedIndex -ge ($scrollOffset + $viewportHeight)) {
+            $scrollOffset = $selectedIndex - $viewportHeight + 1
+        }
+        if ($scrollOffset -lt 0) { $scrollOffset = 0 }
+        
+        # Draw Dialog background frame
+        Write-At $boxX $boxY ("╔" + ("═" * ($boxW - 2)) + "╗") 'White'
+        for ($y = 1; $y -lt ($boxH - 1); $y++) {
+            Write-At $boxX ($boxY + $y) ("║" + (" " * ($boxW - 2)) + "║") 'White'
+        }
+        Write-At $boxX ($boxY + $boxH - 1) ("╚" + ("═" * ($boxW - 2)) + "╝") 'White'
+        
+        # Title
+        $titleText = " $Title "
+        Write-At ($boxX + [int](($boxW - $titleText.Length) / 2)) $boxY $titleText 'SelectedActive'
+        
+        # Prompt
+        Write-At ($boxX + 2) ($boxY + 1) $Prompt
+        
+        # Filter Input box
+        Write-At ($boxX + 2) ($boxY + 2) "Filter: [$($filterText.PadRight($boxW - 14))]"
+        
+        # Divider
+        Write-At ($boxX + 2) ($boxY + 3) ("─" * ($boxW - 4)) 'Gray'
+        
+        # Items list
+        for ($i = 0; $i -lt $viewportHeight; $i++) {
+            $fIdx = $scrollOffset + $i
+            $currY = $boxY + 4 + $i
+            if ($fIdx -lt $filtered.Count) {
+                $item = $filtered[$fIdx]
+                $itemLabel = if ($item -is [PSCustomObject] -or $item -is [hashtable]) { $item.Label } else { $item.ToString() }
+                
+                $displayLabel = "  " + $itemLabel
+                if ($fIdx -eq $selectedIndex) {
+                    $displayLabel = "> " + $itemLabel
+                    $padded = $displayLabel.PadRight($boxW - 6).Substring(0, $boxW - 6)
+                    Write-At ($boxX + 3) $currY $padded 'SelectedActive'
+                } else {
+                    $padded = $displayLabel.PadRight($boxW - 6).Substring(0, $boxW - 6)
+                    Write-At ($boxX + 3) $currY $padded 'Reset'
+                }
+            } else {
+                # Blank line
+                Write-At ($boxX + 3) $currY (" " * ($boxW - 6))
+            }
+        }
+        
+        # Divider
+        Write-At ($boxX + 2) ($boxY + $boxH - 3) ("─" * ($boxW - 4)) 'Gray'
+        
+        # Shortcuts / Help
+        $shortcuts = " [Arrows] Navigate │ [Enter] Select │ [Esc] Cancel"
+        $padded = $shortcuts.PadRight($boxW - 4).Substring(0, $boxW - 4)
+        Write-At ($boxX + 2) ($boxY + $boxH - 2) $padded 'Header'
+        
+        # Position cursor in the Filter field
+        Set-Cursor ($boxX + 10 + $filterText.Length) ($boxY + 2)
+        
+        $key = [Console]::ReadKey($true)
+        if ($key.Key -eq 'Escape') {
+            [Console]::Write("$ESC[?25l")
+            [Console]::CursorVisible = $false
+            return $null
+        }
+        elseif ($key.Key -eq 'Enter') {
+            [Console]::Write("$ESC[?25l")
+            [Console]::CursorVisible = $false
+            if ($filtered.Count -gt 0 -and $selectedIndex -lt $filtered.Count) {
+                return $filtered[$selectedIndex]
+            }
+            return $null
+        }
+        elseif ($key.Key -eq 'UpArrow') {
+            if ($selectedIndex -gt 0) {
+                $selectedIndex--
+            }
+        }
+        elseif ($key.Key -eq 'DownArrow') {
+            if ($selectedIndex -lt ($filtered.Count - 1)) {
+                $selectedIndex++
+            }
+        }
+        elseif ($key.Key -eq 'Backspace') {
+            if ($filterText.Length -gt 0) {
+                $filterText = $filterText.Substring(0, $filterText.Length - 1)
+                $selectedIndex = 0
+            }
+        }
+        else {
+            if ($key.KeyChar -ge 32 -and $key.KeyChar -le 126) {
+                $filterText += $key.KeyChar
+                $selectedIndex = 0
+            }
+        }
+    }
+}
+
 # Export functions
-Export-ModuleMember -Function Get-ANSIColor, Set-Cursor, Write-At, Initialize-Console, Restore-Console, Draw-Borders, Draw-Menu, Draw-Status, Update-LayoutDimensions, Get-VisibleNodes, Draw-TreeView, Format-Bytes, Format-DateString, Draw-TableHeader, Draw-TableRows, Get-DetailPropertyLine, Wrap-Text, Draw-Details, Show-InputBox, Show-CheckListDialog, Show-ListSelectionDialog
+Export-ModuleMember -Function Get-ANSIColor, Set-Cursor, Write-At, Initialize-Console, Restore-Console, Draw-Borders, Draw-Menu, Draw-Status, Update-LayoutDimensions, Get-VisibleNodes, Draw-TreeView, Format-Bytes, Format-DateString, Draw-TableHeader, Draw-TableRows, Get-DetailPropertyLine, Wrap-Text, Draw-Details, Show-InputBox, Show-CheckListDialog, Show-ListSelectionDialog, Show-SearchableListDialog
 
